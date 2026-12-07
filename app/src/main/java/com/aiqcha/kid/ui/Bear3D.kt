@@ -15,6 +15,29 @@ import io.github.sceneview.rememberNodes
 /** Живой 3D-мишка (bear.glb из assets); clip — имя анимации, как в iOS (BearView). */
 @Composable
 fun Bear3D(clip: String, modifier: Modifier = Modifier) {
+    // эмулятор без видеокарты роняет 3D-движок (Filament) — там показываем Мишку картинкой
+    if (isEmulator) {
+        AssetImage(poseFor(clip), modifier, androidx.compose.ui.layout.ContentScale.Fit)
+        return
+    }
+    Bear3DScene(clip, modifier)
+}
+
+private val isEmulator: Boolean = android.os.Build.FINGERPRINT.let { f ->
+    f.startsWith("generic") || f.contains("emu64") || f.contains("sdk_gphone") ||
+        android.os.Build.HARDWARE.contains("ranchu") || android.os.Build.HARDWARE.contains("goldfish")
+}
+
+private fun poseFor(clip: String): String = when {
+    clip.startsWith("Cheer") -> "move_up.png"
+    clip.startsWith("Happy") -> "move_spin.png"
+    clip.startsWith("Talk") || clip.startsWith("Listening") -> "move_wave.png"
+    clip.startsWith("Confused") -> "move_stretch.png"
+    else -> "move_wave.png"
+}
+
+@Composable
+private fun Bear3DScene(clip: String, modifier: Modifier) {
     val engine = rememberEngine()
     val loader = rememberModelLoader(engine)
     val camera = rememberCameraNode(engine) { position = Position(z = 3.2f, y = 0.0f) }
