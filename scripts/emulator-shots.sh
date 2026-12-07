@@ -23,6 +23,8 @@ adb shell input tap 348 508           # games portal
 sleep 8;  shot 04_games
 adb shell input keyevent KEYCODE_BACK
 sleep 5;  shot 05_after_back
+adb shell input keyevent KEYCODE_BACK  # second back on the glade must keep the app open
+sleep 3
 adb shell input tap 1200 820          # tap the bear -> chat
 sleep 12; shot 06_chat
 sleep 15; shot 07_chat_later
