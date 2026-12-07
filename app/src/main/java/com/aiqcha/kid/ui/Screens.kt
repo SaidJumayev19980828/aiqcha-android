@@ -1,0 +1,106 @@
+package com.aiqcha.kid.ui
+
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.aiqcha.kid.AppModel
+import com.aiqcha.kid.Lang
+import com.aiqcha.kid.Portal
+
+/** Первый экран: видео-мишка выходит на поляну и спрашивает язык. Две большие кнопки с названием языка. */
+@Composable
+fun LanguageScreen(model: AppModel) {
+    Box(Modifier.fillMaxSize()) {
+        AssetImage("hub.jpg", Modifier.fillMaxSize(), ContentScale.Crop)
+        VideoBear(model.stageClip, Modifier.fillMaxSize())
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val size = (maxWidth * 0.19f).coerceIn(120.dp, 240.dp)
+            LangButton("O‘zbekcha", Color(0xFF14857A), size, Modifier.align(Alignment.CenterStart).offset(x = maxWidth * 0.08f)) { model.pick(Lang.UZ) }
+            LangButton("Русский", Color(0xFFE0533D), size, Modifier.align(Alignment.CenterEnd).offset(x = -maxWidth * 0.08f)) { model.pick(Lang.RU) }
+        }
+    }
+}
+
+@Composable
+private fun LangButton(title: String, color: Color, size: androidx.compose.ui.unit.Dp, modifier: Modifier, onTap: () -> Unit) {
+    val bob by rememberInfiniteTransition(label = "bob").animateFloat(-6f, 6f, infiniteRepeatable(tween(1500), RepeatMode.Reverse), label = "y")
+    Box(
+        modifier.offset(y = bob.dp).size(size).shadow(14.dp, CircleShape).clip(CircleShape)
+            .background(Brush.radialGradient(listOf(color.copy(alpha = 0.85f), color)))
+            .border(6.dp, Color.White, CircleShape)
+            .clickable(remember { MutableInteractionSource() }, null, onClick = onTap),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(title, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
+    }
+}
+
+/** Полянка: четыре портала на картинке мира, Мишка посередине; тап по Мишке — поболтать. */
+@Composable
+fun GladeScreen(model: AppModel) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val w = maxWidth; val h = maxHeight
+        AssetImage("world.jpg", Modifier.fillMaxSize(), ContentScale.Crop)
+        Portal.entries.filter { it.cx >= 0 }.forEach { p ->
+            val d = h * 0.42f
+            Box(
+                Modifier.offset(x = w * p.cx - d / 2, y = h * p.cy - d / 2).size(d).clip(CircleShape)
+                    .clickable(remember { MutableInteractionSource() }, null) { model.enter(p) }
+            )
+        }
+        Bear3D(model.clip, Modifier.align(Alignment.BottomCenter).size(width = h * 0.6f, height = h * 0.78f))
+        Box(
+            Modifier.align(Alignment.BottomCenter).size(width = h * 0.4f, height = h * 0.6f)
+                .clickable(remember { MutableInteractionSource() }, null) { model.enter(Portal.CHAT) }
+        )
+    }
+}
+
+/** Комната портала: фон, Мишка, кнопка «домой». Комнаты Игры/Мультики/Уроки/Почему переносятся следующими шагами. */
+@Composable
+fun RoomScreen(model: AppModel, portal: Portal) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val h = maxHeight
+        if (portal.background.isEmpty()) {
+            Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color(0xFF3557B0), Color(0xFF121C4D), Color(0xFF0A1030)))))
+        } else {
+            AssetImage(portal.background, Modifier.fillMaxSize(), ContentScale.Crop)
+        }
+        Bear3D(model.clip, Modifier.align(Alignment.BottomCenter).size(width = h * 0.62f, height = h * 0.95f))
+        if (model.listening) {
+            val pulse by rememberInfiniteTransition(label = "ear").animateFloat(0.9f, 1.15f, infiniteRepeatable(tween(700), RepeatMode.Reverse), label = "s")
+            Text("👂", fontSize = (26 * pulse).sp, modifier = Modifier.align(Alignment.TopCenter).offset(y = 24.dp))
+        }
+        Box(
+            Modifier.align(Alignment.TopStart).offset(16.dp, 14.dp).size(52.dp).shadow(6.dp, CircleShape).clip(CircleShape)
+                .background(Color(0xF2FFF4DC)).clickable { model.backToGlade() },
+            contentAlignment = Alignment.Center
+        ) { Text("🏠", fontSize = 24.sp) }
+    }
+}
