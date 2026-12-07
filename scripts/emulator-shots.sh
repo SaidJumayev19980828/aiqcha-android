@@ -6,10 +6,13 @@ mkdir -p shots
 APK=$(ls apk/*.apk | head -1)
 adb install -r -g "$APK"
 adb shell settings put secure immersive_mode_confirmations confirmed
+adb shell settings put global hide_error_dialogs 1
+sleep 45   # let the freshly booted system settle before the app starts
+adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS
 adb shell settings put system accelerometer_rotation 0
 adb shell settings put system user_rotation 1
 adb logcat -c
-shot() { adb exec-out screencap -p > "shots/$1.png"; }
+shot() { adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS >/dev/null 2>&1; sleep 1; adb exec-out screencap -p > "shots/$1.png"; }
 
 adb shell am start -n com.aiqcha.bear/com.aiqcha.kid.MainActivity
 sleep 12; shot 01_language
