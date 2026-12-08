@@ -577,6 +577,7 @@ class PlanPlayer(private val model: AppModel, private val sound: GameSound, priv
             history += "child" to text; history += "bear" to said
             exchanges += 1
             model.clip = if (exchanges % 2 == 1) "Talk_with_Hands_Open" else "Talk_with_Right_Hand_Open"
+            com.aiqcha.kid.ui.BearFace.feel(reply.face, 8.0)
             clock.holdOn()
             val data = model.voiceData(said)
             clock.holdOff()

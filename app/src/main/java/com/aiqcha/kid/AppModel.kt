@@ -180,8 +180,109 @@ class AppModel : ViewModel() {
 
     suspend fun say(text: String) {
         Live.event("say", text)
-        val data = Server.voice(text, lang) ?: return
-        voice.play(data)
+        speakingNow = true; facing = 0f
+        try {
+            val data = Server.voice(text, lang) ?: return
+            voice.play(data)
+        } finally { speakingNow = false }
+    }
+
+    // MARK: Мишка сам ходит по комнате разговора (как startRoaming в iOS)
+
+    /** Где Мишка стоит в комнате разговора (доля ширины), насколько ушёл вглубь (0…1), куда повёрнут (градусы). */
+    var roamX by mutableStateOf(0.5f)
+        private set
+    var roamDepth by mutableStateOf(0f)
+        private set
+    var roamMs by mutableStateOf(400)
+        private set
+    var facing by mutableStateOf(0f)
+        private set
+    var bearHidden by mutableStateOf(false)
+        private set
+    private var speakingNow = false
+    private var roamJob: Job? = null
+
+    private data class RoomSpot(val name: String, val x: Float, val depth: Float, val face: Float, val clip: String, val seconds: Long, val hide: Boolean = false)
+
+    private val spots = listOf(
+        RoomSpot("окно", 0.5f, 1f, 180f, "Look_Around_Dumbfounded", 4000),
+        RoomSpot("домик", 0.27f, 0.62f, 160f, "walk", 3500, hide = true),
+        RoomSpot("ковёр", 0.47f, 0.32f, 0f, "happy_jump_m", 2600),
+        RoomSpot("игрушки", 0.82f, 0.55f, 120f, "Confused_Scratch", 3500),
+        RoomSpot("кроватка", 0.76f, 0.8f, 150f, "Shrug", 3000),
+        RoomSpot("полка", 0.13f, 0.42f, -110f, "Look_Around_Dumbfounded", 3500),
+        RoomSpot("танец", 0.5f, 0.15f, 0f, "Joyful_Dance_with_Hand_Sway", 4000),
+    )
+
+    private val calm get() = !speakingNow && whyStage == null && whyStory == null && clip in setOf("Idle_9", "Listening_Gesture", "Happy_Sway_Standing")
+
+    private fun startRoaming() {
+        roamJob?.cancel()
+        roamX = 0.5f; roamDepth = 0f; facing = 0f; bearHidden = false
+        roamJob = viewModelScope.launch {
+            delay(4000)
+            var last = ""
+            while (isActive && screen == Screen.Room(Portal.CHAT)) {
+                delay((6000L..11000L).random())
+                if (screen != Screen.Room(Portal.CHAT)) return@launch
+                if (!calm) continue
+                if (kotlin.random.Random.nextBoolean()) {
+                    Live.event("walk", "гуляет по комнате")
+                    if (!walk(0.3f + kotlin.random.Random.nextFloat() * 0.4f, kotlin.random.Random.nextFloat() * 0.45f)) continue
+                    facing = 0f
+                } else {
+                    var spot = spots.random()
+                    if (spot.name == last) spot = spots.first { it.name != last }
+                    last = spot.name
+                    Live.event("walk", "идёт: " + spot.name)
+                    if (!walk(spot.x, spot.depth)) continue
+                    facing = spot.face
+                    if (spot.hide) {
+                        bearHidden = true
+                        delay(spot.seconds)
+                        facing = 0f
+                        bearHidden = false
+                        clip = "Big_Wave_Hello"
+                        delay(2400)
+                    } else {
+                        delay(450)
+                        clip = spot.clip
+                        delay(spot.seconds)
+                    }
+                    if (!(calm || clip == spot.clip || clip == "Big_Wave_Hello")) continue
+                    walk(0.38f + kotlin.random.Random.nextFloat() * 0.24f, kotlin.random.Random.nextFloat() * 0.12f)
+                    facing = 0f
+                }
+                if ((clip == "walk" || !calm) && !speakingNow) clip = if (listening) "Listening_Gesture" else "Idle_9"
+            }
+        }
+    }
+
+    /** Пройти по полу к точке. false — по пути заговорил, прогулка оборвана. */
+    private suspend fun walk(x: Float, depth: Float): Boolean {
+        val dx = x - roamX; val dd = depth - roamDepth
+        val distance = kotlin.math.sqrt(dx * dx + dd * dd * 0.45f)
+        if (distance <= 0.03f) return true
+        facing = Math.toDegrees(kotlin.math.atan2(dx.toDouble(), -dd * 0.7)).toFloat()
+        clip = "walk"
+        delay(280)
+        val ms = (distance * 6500).toLong()
+        roamMs = ms.toInt()
+        roamX = x; roamDepth = depth
+        val end = System.currentTimeMillis() + ms
+        while (System.currentTimeMillis() < end) {
+            delay(150)
+            if (speakingNow) { return false }
+        }
+        return true
+    }
+
+    private fun stopRoaming() {
+        roamJob?.cancel(); roamJob = null
+        facing = 0f; bearHidden = false
+        if (clip == "walk") clip = "Idle_9"
+        roamMs = 400; roamX = 0.5f; roamDepth = 0f
     }
 
     // MARK: для игр
@@ -259,6 +360,7 @@ class AppModel : ViewModel() {
     private fun startTalking(room: Portal = Portal.CHAT, first: String? = null) {
         talkJob?.cancel()
         talkJob = viewModelScope.launch { talkLoop(room, first) }
+        if (room == Portal.CHAT) startRoaming()
     }
 
     /** Ребёнок нажал на картинку-вопрос: Мишка перестаёт слушать и рассказывает про неё. */
@@ -356,6 +458,7 @@ class AppModel : ViewModel() {
             history += "bear" to line
             Live.event("reply", line, mapOf("mode" to (reply?.mode ?: "-")))
             clip = gesture(reply?.bear)
+            com.aiqcha.kid.ui.BearFace.feel(reply?.face, 8.0)
             say(line)
             exchanges++
             // «Почему небо голубое?» — Мишка сказал «сейчас покажу» и показывает картинками, потом разговор продолжается
@@ -522,6 +625,7 @@ class AppModel : ViewModel() {
     }
 
     private fun stopTalking() {
+        stopRoaming()
         talkJob?.cancel(); talkJob = null
         gestureJob?.cancel(); gestureJob = null
         listening = false

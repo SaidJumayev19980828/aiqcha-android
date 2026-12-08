@@ -18,11 +18,12 @@ class VoicePlayer(private val context: Context) {
             player = p
             try {
                 p.setDataSource(file.path)
-                p.setOnCompletionListener { file.delete(); if (c.isActive) c.resume(Unit) }
+                p.setOnCompletionListener { com.aiqcha.kid.ui.BearMouth.stop(); file.delete(); if (c.isActive) c.resume(Unit) }
                 p.setOnErrorListener { _, _, _ -> file.delete(); if (c.isActive) c.resume(Unit); true }
                 p.prepare()
                 p.setVolume(com.aiqcha.kid.net.Loudness.level, com.aiqcha.kid.net.Loudness.level)
                 p.start()
+                com.aiqcha.kid.ui.BearMouth.watch(p.audioSessionId)
             } catch (e: Exception) {
                 if (c.isActive) c.resume(Unit)
             }
@@ -37,6 +38,7 @@ class VoicePlayer(private val context: Context) {
     }
 
     fun stop() {
+        com.aiqcha.kid.ui.BearMouth.stop()
         player?.let { try { it.stop() } catch (_: Exception) {}; it.release() }
         player = null
     }

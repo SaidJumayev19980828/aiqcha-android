@@ -5,6 +5,8 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -21,6 +23,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
@@ -124,6 +127,16 @@ fun RoomScreen(model: AppModel, portal: Portal) {
             if (story != null) WhyStoryView(story, { model.storyPick(it) }, m)
             else if (stage != null) WhyStageView(stage, m)
             Bear3D(model.clip, Modifier.offset(f.bearX, h - f.bearH - 6.dp).size(f.bearW, f.bearH))
+        } else if (portal == Portal.CHAT) {
+            // комната разговора: Мишка сам ходит по полу; вглубь комнаты он меньше и выше
+            val walk = tween<Float>(model.roamMs, easing = LinearEasing)
+            val x by animateFloatAsState(model.roamX, walk, label = "rx")
+            val depth by animateFloatAsState(model.roamDepth, walk, label = "rd")
+            val hidden by animateFloatAsState(if (model.bearHidden) 0f else 1f, tween(500), label = "hide")
+            val nearFeet = h - 6.dp
+            val feet = nearFeet + (h * 0.76f - nearFeet) * depth
+            val bh = h * 0.95f * (1 - 0.6f * depth)
+            Bear3D(model.clip, Modifier.offset(w * x - bh * 0.31f, feet - bh).size(width = bh * 0.62f, height = bh).alpha(hidden), model.facing)
         } else {
             Bear3D(model.clip, Modifier.align(Alignment.BottomCenter).size(width = h * 0.62f, height = h * 0.95f))
         }
