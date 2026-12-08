@@ -2,7 +2,7 @@ package com.aiqcha.kid.why
 
 import android.content.Context
 
-/** Готовые сказки с картинками на частые вопросы (assets/stories/*.json) — порт StoryLibrary.swift. */
+/** Готовые сказки с картинками на частые вопросы (файлы в assets/stories) — порт StoryLibrary.swift. */
 object StoryLibrary {
     private val cache = mutableMapOf<String, Story?>()
     private var context: Context? = null
