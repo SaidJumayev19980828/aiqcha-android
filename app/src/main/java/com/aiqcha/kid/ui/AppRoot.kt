@@ -31,6 +31,8 @@ fun AppRoot(model: AppModel) {
                 Screen.Glade -> GladeScreen(model)
                 is Screen.Room -> RoomScreen(model, s.portal)
                 Screen.Rest -> RestScreen()
+                Screen.Wait -> com.aiqcha.kid.plan.WaitScreen(model)
+                is Screen.Plan -> com.aiqcha.kid.plan.PlanScreen(model, s.session)
             }
         }
         // уголок для взрослого: подключить Мишку к приложению родителей (держать секунду или три нажатия)

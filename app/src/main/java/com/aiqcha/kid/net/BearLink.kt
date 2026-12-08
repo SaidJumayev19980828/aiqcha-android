@@ -131,6 +131,18 @@ object BearLink {
 
     val talkOnly: Boolean get() = paired && control.talkOnly
 
+    /** Родитель нажал «Начать уроки», и это нажатие ещё не обработано (не старше 10 минут и не раньше запуска). */
+    fun pendingStartNow(): Instant? {
+        if (!paired) return null
+        val at = control.startNowAt ?: return null
+        val handled = Prefs.get("startNowHandled")?.let { runCatching { Instant.parse(it) }.getOrNull() } ?: Instant.EPOCH
+        val now = Instant.now()
+        if (!at.isAfter(handled) || at.isBefore(now.minusSeconds(600)) || at.isBefore(Instant.ofEpochMilli(launched).minusSeconds(120))) return null
+        return at
+    }
+
+    fun startNowHandled(at: Instant) { Prefs.put("startNowHandled", at.toString()) }
+
     fun parentsOpened() {
         parentsWatching = true
         scope.launch { check() }

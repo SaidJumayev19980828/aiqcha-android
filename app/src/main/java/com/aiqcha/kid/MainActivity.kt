@@ -40,6 +40,7 @@ class MainActivity : ComponentActivity() {
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 1)
         }
         model.attach(applicationContext)
+        if (intent.getBooleanExtra("plandemo", false)) model.planDemo()
         setContent { AppRoot(model) }
     }
 }

@@ -87,6 +87,19 @@ sleep 14; shot 24_lessons
 adb shell input tap 987 607           # first tile (kitten is right)
 sleep 8;  shot 25_lessons_next
 
+# program mode: a sample lesson without the server
+adb shell am force-stop com.aiqcha.bear
+sleep 2
+adb shell am start -n com.aiqcha.bear/com.aiqcha.kid.MainActivity --ez plandemo true
+sleep 10; shot 26_plan_say
+sleep 10; shot 27_plan_warmup
+sleep 14; shot 28_plan_lesson
+adb shell input tap 1523 700          # middle card (3 apples)
+sleep 12; shot 29_plan_story
+sleep 14; shot 30_plan_story_digit
+sleep 14; shot 31_plan_check
+sleep 30; shot 32_plan_calm
+
 adb logcat -d -b crash > shots/crash.txt
 adb logcat -d | grep -E " (E|W) .*(aiqcha|AndroidRuntime)|com\.aiqcha" | grep -v AppsFilter | tail -300 > shots/app_log.txt
 exit 0

@@ -46,6 +46,10 @@ sealed interface Screen {
     data class Room(val portal: Portal) : Screen
     /** Мишка отдыхает: пауза от родителя или время сна. */
     data object Rest : Screen
+    /** Программа (подписка): Мишка ждёт следующего занятия, порталов нет. */
+    data object Wait : Screen
+    /** Идёт занятие по плану. */
+    data class Plan(val session: com.aiqcha.kid.plan.PlanSessionData) : Screen
 }
 
 /** Состояние детского приложения — порт AppModel.swift (по частям). */
@@ -75,6 +79,7 @@ class AppModel : ViewModel() {
         Prefs.lang?.let { lang = it }
         StoryLibrary.init(context)
         BearLink.wake()
+        if (planAccess && Prefs.lang != null) { BearLink.childLang?.let { lang = it }; screen = Screen.Wait }
         // раз в секунду: что велел родитель — пауза и сон, «только общение», язык ребёнка
         viewModelScope.launch {
             while (isActive) {
@@ -96,20 +101,70 @@ class AppModel : ViewModel() {
             return
         }
         if (screen == Screen.Rest) {
-            go(if (Prefs.lang == null) Screen.Language else Screen.Glade)
+            go(if (planAccess) Screen.Wait else if (Prefs.lang == null) Screen.Language else Screen.Glade)
             stageClip = "idle"
             clip = "Idle_9"
         }
         if (BearLink.talkOnly) {
-            if (screen != Screen.Room(Portal.CHAT) && screen != Screen.Language) enterTalkOnly()
+            if (screen != Screen.Room(Portal.CHAT) && screen != Screen.Language && screen !is Screen.Plan) enterTalkOnly()
             return
         }
-        if (talkOnlyOn) {                       // родитель выключил «только общение» — снова порталы
+        if (talkOnlyOn) {                       // родитель выключил «только общение» — снова порталы или программа
             talkOnlyOn = false
             Live.event("state", "только общение выключено")
-            if (screen == Screen.Room(Portal.CHAT)) backToGlade()
+            if (screen == Screen.Room(Portal.CHAT)) { stopTalking(); if (planAccess) enterProgram() else backToGlade() }
+            return
+        }
+        // «Начать уроки» действует только на экране ожидания: в другое время нажатие гасится
+        if (screen != Screen.Wait) BearLink.pendingStartNow()?.let { BearLink.startNowHandled(it) }
+        if (planAccess) {
+            // подписка есть: демо заканчивается; из комнаты ребёнка не выдёргиваем — ждём, пока он выйдет на полянку
+            if (screen == Screen.Glade || (screen == Screen.Language && Prefs.lang != null)) enterProgram()
+        } else if (screen == Screen.Wait) {
+            go(Screen.Language)                 // подписки больше нет или устройство отвязали: снова демо
         }
     }
+
+    // MARK: программа (занятия по плану) — как enterProgram / startPlan / leavePlan в iOS
+
+    val planAccess get() = BearLink.paired && BearLink.access == "PLAN"
+    /** Раньше этого времени следующее занятие не начинается: у ребёнка перерыв. */
+    var planBreakUntil = 0L
+        private set
+    var greeted = false
+    val doneToday get() = Prefs.get("planDoneDay") == java.time.LocalDate.now().toString()
+
+    private fun enterProgram() {
+        Live.event("state", "программа")
+        stopTalking()
+        BearLink.childLang?.let { lang = it }
+        clip = "Idle_9"
+        go(Screen.Wait)
+    }
+
+    fun startPlan(session: com.aiqcha.kid.plan.PlanSessionData) {
+        if (screen != Screen.Wait || BearLink.talkOnly) return
+        voice.stop()
+        go(Screen.Plan(session))
+    }
+
+    fun leavePlan(breakMinutes: Double) {
+        Prefs.put("planDoneDay", java.time.LocalDate.now().toString())
+        planBreakUntil = System.currentTimeMillis() + (breakMinutes * 60_000).toLong()
+        clip = "Idle_9"
+        whyStage = null; whyStory = null
+        if (screen is Screen.Plan) go(if (planAccess) Screen.Wait else Screen.Language)
+    }
+
+    /** Занятие-пример без сервера (для проверки в облачной сборке). */
+    fun planDemo() {
+        greeted = true
+        Prefs.lang?.let { lang = it }
+        go(Screen.Plan(com.aiqcha.kid.plan.PlanSessionData.sample()))
+    }
+
+    suspend fun sayLine(text: String) = say(text)
+    suspend fun hello() = sayAsset("hello")
 
     /** Родитель включил «только общение»: сразу в комнату разговора, порталов нет. */
     private fun enterTalkOnly() {
@@ -159,8 +214,10 @@ class AppModel : ViewModel() {
         lang = l
         Prefs.lang = l
         stageClip = "wave"
+        greeted = true
         viewModelScope.launch {
             sayAsset("hello")
+            if (planAccess) { enterProgram(); return@launch }
             go(Screen.Glade)
             sayAsset("where")
         }
@@ -323,7 +380,7 @@ class AppModel : ViewModel() {
 
     // MARK: «Покажу!» — картинками: готовая сказка (в приложении или на сервере), иначе Мишка рисует мультик
 
-    private suspend fun showPicture(question: String): Boolean {
+    suspend fun showPicture(question: String): Boolean {
         Live.event("show", question)
         StoryLibrary.match(question)?.let { tellStory(it, quiz = false); return coroutineContext.isActive }
         Server.whyMatch(question, lang)?.let { tellStory(it, quiz = false); return coroutineContext.isActive }
