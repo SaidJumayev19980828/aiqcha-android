@@ -84,7 +84,7 @@ adb shell input keyevent KEYCODE_BACK
 sleep 3
 adb shell input tap 1488 508          # lessons portal
 sleep 14; shot 24_lessons
-adb shell input tap 1260 600          # first tile (kitten is right)
+adb shell input tap 987 607           # first tile (kitten is right)
 sleep 8;  shot 25_lessons_next
 
 adb logcat -d -b crash > shots/crash.txt
