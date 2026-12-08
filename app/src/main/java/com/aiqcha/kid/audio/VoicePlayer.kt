@@ -21,6 +21,7 @@ class VoicePlayer(private val context: Context) {
                 p.setOnCompletionListener { file.delete(); if (c.isActive) c.resume(Unit) }
                 p.setOnErrorListener { _, _, _ -> file.delete(); if (c.isActive) c.resume(Unit); true }
                 p.prepare()
+                p.setVolume(com.aiqcha.kid.net.Loudness.level, com.aiqcha.kid.net.Loudness.level)
                 p.start()
             } catch (e: Exception) {
                 if (c.isActive) c.resume(Unit)

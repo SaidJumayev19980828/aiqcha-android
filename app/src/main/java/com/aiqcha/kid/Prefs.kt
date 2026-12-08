@@ -19,7 +19,14 @@ object Prefs {
 
     var bearId: String?
         get() = prefs?.getString("bearId", null)?.takeIf { it.length == 36 }
-        set(value) { prefs?.edit()?.putString("bearId", value)?.apply() }
+        set(value) { put("bearId", value) }
+
+    fun get(key: String): String? = prefs?.getString(key, null)
+
+    /** null — убрать запись. */
+    fun put(key: String, value: String?) {
+        prefs?.edit()?.apply { if (value == null) remove(key) else putString(key, value) }?.apply()
+    }
 
     var lang: Lang?
         get() = prefs?.getString("lang", null)?.let { c -> Lang.entries.firstOrNull { it.code == c } }

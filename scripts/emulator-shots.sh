@@ -19,6 +19,10 @@ sleep 12; shot 01_language
 adb shell input tap 1980 556          # Русский
 sleep 10; shot 02_glade
 sleep 8;  shot 03_glade_later
+adb shell input swipe 2360 44 2360 44 1500   # long press on the parents corner
+sleep 6;  shot 03b_parents
+adb shell input keyevent KEYCODE_BACK
+sleep 3
 adb shell input tap 348 508           # games portal
 sleep 8;  shot 04_games
 adb shell input keyevent KEYCODE_BACK
