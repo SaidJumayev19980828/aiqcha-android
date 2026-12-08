@@ -69,6 +69,7 @@ class AppModel : ViewModel() {
 
     fun attach(context: Context) {
         if (::voice.isInitialized) return
+        app = context.applicationContext
         voice = VoicePlayer(context)
         ear = Ear(context)
         Prefs.lang?.let { lang = it }
@@ -126,6 +127,28 @@ class AppModel : ViewModel() {
         Live.event("say", text)
         val data = Server.voice(text, lang) ?: return
         voice.play(data)
+    }
+
+    // MARK: для игр
+
+    private lateinit var app: Context
+
+    /** Файл из assets или null. */
+    fun assetBytes(name: String): ByteArray? = try { app.assets.open(name).use { it.readBytes() } } catch (e: Exception) { null }
+
+    /** Голос Мишки по тексту (кэш, потом сервер), без воспроизведения. */
+    suspend fun voiceData(text: String): ByteArray? = Server.voice(text, lang)
+
+    suspend fun playVoice(data: ByteArray) = voice.play(data)
+
+    fun stopVoice() = voice.stop()
+
+    /** Слушает ребёнка в игре: текст или null. */
+    suspend fun hearChild(wait: Double, pause: Double, longest: Double): String? {
+        listening = true
+        val heard = try { ear.listen(wait = wait, pause = pause, longest = longest) } finally { listening = false }
+        heard ?: return null
+        return Server.hear(heard.first, lang, heard.second).trim().ifEmpty { null }
     }
 
     private suspend fun sayAsset(base: String) = voice.asset("${lang.code}_$base.mp3")

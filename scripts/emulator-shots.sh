@@ -46,6 +46,35 @@ sleep 10
 adb shell input tap 2112 454          # fourth picture-question
 sleep 25; shot 11_why_second
 
+adb shell input keyevent KEYCODE_BACK
+sleep 3
+adb shell input tap 348 508           # games portal -> game picker
+sleep 8;  shot 12_games_picker
+adb shell input tap 456 454           # bazaar
+sleep 14; shot 13_bazaar_bunny
+for x in 480 1200 1920; do adb shell input tap $x 659; sleep 3; done   # one of the plates is right
+sleep 8;  shot 14_bazaar_hedgehog
+for x in 792 1032 1272; do adb shell input tap $x 695; sleep 2; done   # three breads
+sleep 10; shot 15_bazaar_duck
+for i in 0 1 2; do adb shell input tap $((1008 + 227 * i)) 695; sleep 2; done   # count three coins
+sleep 8;  shot 16_bazaar_digits
+adb shell input keyevent KEYCODE_BACK
+sleep 3
+adb shell input tap 348 508
+sleep 6
+adb shell input tap 1200 216          # dress-up
+sleep 12; shot 17_dress
+adb shell input tap 1200 175          # middle hat
+sleep 4;  shot 18_dress_hat
+sleep 25; shot 19_dress_hint
+adb shell input keyevent KEYCODE_BACK
+sleep 3
+adb shell input tap 348 508
+sleep 6
+adb shell input tap 1944 454          # moves with the bear
+sleep 15; shot 20_moves
+sleep 15; shot 21_moves_later
+
 adb logcat -d -b crash > shots/crash.txt
 adb logcat -d | grep -E " (E|W) .*(aiqcha|AndroidRuntime)|com\.aiqcha" | grep -v AppsFilter | tail -300 > shots/app_log.txt
 exit 0

@@ -96,6 +96,13 @@ fun RoomScreen(model: AppModel, portal: Portal) {
         } else {
             AssetImage(portal.background, Modifier.fillMaxSize(), ContentScale.Crop)
         }
+        if (portal == Portal.GAMES) {
+            com.aiqcha.kid.games.GamesRoomView(model) {
+                Bear3D(model.clip, Modifier.align(Alignment.BottomCenter).size(width = h * 0.62f, height = h * 0.95f))
+            }
+            HomeButton(model, Modifier.align(Alignment.TopStart))
+            return@BoxWithConstraints
+        }
         val stage = model.whyStage
         val story = model.whyStory
         val showing = stage != null || story != null
@@ -113,10 +120,15 @@ fun RoomScreen(model: AppModel, portal: Portal) {
             val pulse by rememberInfiniteTransition(label = "ear").animateFloat(0.9f, 1.15f, infiniteRepeatable(tween(700), RepeatMode.Reverse), label = "s")
             Text("👂", fontSize = (26 * pulse).sp, modifier = Modifier.align(Alignment.TopCenter).offset(y = 24.dp))
         }
-        Box(
-            Modifier.align(Alignment.TopStart).offset(16.dp, 14.dp).size(52.dp).shadow(6.dp, CircleShape).clip(CircleShape)
-                .background(Color(0xF2FFF4DC)).clickable { model.backToGlade() },
-            contentAlignment = Alignment.Center
-        ) { Text("🏠", fontSize = 24.sp) }
+        HomeButton(model, Modifier.align(Alignment.TopStart))
     }
+}
+
+@Composable
+private fun HomeButton(model: AppModel, modifier: Modifier) {
+    Box(
+        modifier.offset(16.dp, 14.dp).size(52.dp).shadow(6.dp, CircleShape).clip(CircleShape)
+            .background(Color(0xF2FFF4DC)).clickable { model.backToGlade() },
+        contentAlignment = Alignment.Center
+    ) { Text("🏠", fontSize = 24.sp) }
 }
