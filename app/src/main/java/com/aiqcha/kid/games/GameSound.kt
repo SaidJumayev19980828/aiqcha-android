@@ -16,6 +16,17 @@ class GameSound(private val context: Context) {
 
     fun chime() = start("chime") { wav(chimeSamples()) }
     fun boom() = start("boom") { FloatArray((RATE * 0.34).toInt()).also { addBoom(it, 0.0) }.let { wav(it) } }
+    /** Мягкое «не эта»: тон сползает с 330 до 220 Гц. */
+    fun bump() = start("bump") {
+        val total = (RATE * 0.32).toInt()
+        var phase = 0.0
+        wav(FloatArray(total) { n ->
+            val t = n / RATE
+            phase += 2 * PI * 330 * (220.0 / 330.0).pow(minOf(t, 0.25) / 0.25) / RATE
+            (sin(phase) * 0.18 * 2.4 * (0.001 / 0.18).pow(minOf(t / 0.3, 1.0))).toFloat()
+        })
+    }
+
     fun tune(seconds: Double) {
         if (!Loudness.music) return                      // родитель выключил музыку
         start("tune_${(seconds * 10).toInt()}") { wav(tuneSamples(seconds)) }

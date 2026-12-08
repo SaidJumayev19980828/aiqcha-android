@@ -96,6 +96,18 @@ fun RoomScreen(model: AppModel, portal: Portal) {
         } else {
             AssetImage(portal.background, Modifier.fillMaxSize(), ContentScale.Crop)
         }
+        if (portal == Portal.CARTOONS) {
+            com.aiqcha.kid.rooms.CartoonsRoomView(model)
+            HomeButton(model, Modifier.align(Alignment.TopStart))
+            return@BoxWithConstraints
+        }
+        if (portal == Portal.LESSONS) {
+            // в классе Мишка стоит слева: центр на 15% ширины, рост 60% высоты (как на сайте)
+            Bear3D(model.clip, Modifier.offset(w * 0.15f - h * 0.21f, h * 0.36f).size(width = h * 0.42f, height = h * 0.62f))
+            com.aiqcha.kid.rooms.LessonsRoomView(model)
+            HomeButton(model, Modifier.align(Alignment.TopStart))
+            return@BoxWithConstraints
+        }
         if (portal == Portal.GAMES) {
             com.aiqcha.kid.games.GamesRoomView(model) {
                 Bear3D(model.clip, Modifier.align(Alignment.BottomCenter).size(width = h * 0.62f, height = h * 0.95f))

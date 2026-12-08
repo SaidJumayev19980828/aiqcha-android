@@ -75,6 +75,18 @@ adb shell input tap 1944 454          # moves with the bear
 sleep 15; shot 20_moves
 sleep 15; shot 21_moves_later
 
+adb shell input keyevent KEYCODE_BACK
+sleep 3
+adb shell input tap 912 508           # cartoons portal
+sleep 4;  shot 22_cartoons_title
+sleep 14; shot 23_cartoons_video
+adb shell input keyevent KEYCODE_BACK
+sleep 3
+adb shell input tap 1488 508          # lessons portal
+sleep 14; shot 24_lessons
+adb shell input tap 1260 600          # first tile (kitten is right)
+sleep 8;  shot 25_lessons_next
+
 adb logcat -d -b crash > shots/crash.txt
 adb logcat -d | grep -E " (E|W) .*(aiqcha|AndroidRuntime)|com\.aiqcha" | grep -v AppsFilter | tail -300 > shots/app_log.txt
 exit 0
