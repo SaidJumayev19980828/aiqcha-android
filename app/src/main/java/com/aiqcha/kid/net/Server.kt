@@ -8,7 +8,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** Ответ Мишки. */
-data class TalkReply(val mode: String?, val say: String?, val face: String?, val bear: String?)
+data class TalkReply(val mode: String?, val say: String?, val face: String?, val bear: String?, val show: Boolean = false)
 
 /**
  * Наш сервер AiQcha (Railway) и сайт как запасной — то же, что BearAPI/OurTalk/VoiceLab в iOS.
@@ -69,8 +69,16 @@ object Server {
     private fun parse(body: String): TalkReply? = try {
         val j = JSONObject(body)
         val say = j.optString("say").trim()
-        if (say.isEmpty()) null else TalkReply(j.optString("mode"), say, j.optString("face"), j.optString("bear"))
+        if (say.isEmpty()) null else TalkReply(j.optString("mode"), say, j.optString("face"), j.optString("bear"), j.optBoolean("show", false))
     } catch (e: Exception) { null }
+
+    /** Готовая сказка с картинками из библиотеки сервера (POST /api/v1/why/match); нет — null. */
+    suspend fun whyMatch(question: String, lang: Lang): com.aiqcha.kid.why.Story? {
+        val body = JSONObject().put("question", question.take(300)).put("lang", lang.code)
+        val r = Http.post("$HOME/api/v1/why/match", body, key, 6_000) ?: return null
+        if (r.first != 200) return null
+        return try { com.aiqcha.kid.why.Story.from(JSONObject(r.second).optJSONObject("body")) } catch (e: Exception) { null }
+    }
 
     /** Мишка начинает разговор сам: по имени и с тем, что помнит. */
     suspend fun open(lang: Lang, topic: String?): String? {

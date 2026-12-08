@@ -32,6 +32,19 @@ sleep 3
 adb shell input tap 1200 820          # tap the bear -> chat
 sleep 12; shot 06_chat
 sleep 15; shot 07_chat_later
+adb shell input keyevent KEYCODE_BACK  # back to the glade
+sleep 4
+adb shell input tap 2050 508          # "why" portal
+sleep 10; shot 08_why_tiles
+adb shell input tap 288 454           # first picture-question: the sun story
+sleep 10; shot 09_why_story
+sleep 12; shot 10_why_story_later
+adb shell input keyevent KEYCODE_BACK
+sleep 3
+adb shell input tap 2050 508          # "why" again: a tile the app has no story for comes from the server
+sleep 10
+adb shell input tap 2112 454          # fourth picture-question
+sleep 25; shot 11_why_second
 
 adb logcat -d -b crash > shots/crash.txt
 adb logcat -d | grep -E " (E|W) .*(aiqcha|AndroidRuntime)|com\.aiqcha" | grep -v AppsFilter | tail -300 > shots/app_log.txt

@@ -32,6 +32,10 @@ import androidx.compose.ui.unit.sp
 import com.aiqcha.kid.AppModel
 import com.aiqcha.kid.Lang
 import com.aiqcha.kid.Portal
+import com.aiqcha.kid.why.WhyIdeas
+import com.aiqcha.kid.why.WhyLayout
+import com.aiqcha.kid.why.WhyStageView
+import com.aiqcha.kid.why.WhyStoryView
 
 /** Первый экран: видео-мишка выходит на поляну и спрашивает язык. Две большие кнопки с названием языка. */
 @Composable
@@ -82,17 +86,29 @@ fun GladeScreen(model: AppModel) {
     }
 }
 
-/** Комната портала: фон, Мишка, кнопка «домой». Комнаты Игры/Мультики/Уроки/Почему переносятся следующими шагами. */
+/** Комната портала: фон, Мишка, кнопка «домой»; в «Почему?» и разговоре — картинки-вопросы, сказка и мультик слева от Мишки. */
 @Composable
 fun RoomScreen(model: AppModel, portal: Portal) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val h = maxHeight
+        val w = maxWidth; val h = maxHeight
         if (portal.background.isEmpty()) {
             Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color(0xFF3557B0), Color(0xFF121C4D), Color(0xFF0A1030)))))
         } else {
             AssetImage(portal.background, Modifier.fillMaxSize(), ContentScale.Crop)
         }
-        Bear3D(model.clip, Modifier.align(Alignment.BottomCenter).size(width = h * 0.62f, height = h * 0.95f))
+        val stage = model.whyStage
+        val story = model.whyStory
+        val showing = stage != null || story != null
+        val f = WhyLayout.frames(w, h)
+        if (showing) {
+            val m = Modifier.offset(f.stageX, f.stageY).size(f.stageW, f.stageH)
+            if (story != null) WhyStoryView(story, { model.storyPick(it) }, m)
+            else if (stage != null) WhyStageView(stage, m)
+            Bear3D(model.clip, Modifier.offset(f.bearX, h - f.bearH - 6.dp).size(f.bearW, f.bearH))
+        } else {
+            Bear3D(model.clip, Modifier.align(Alignment.BottomCenter).size(width = h * 0.62f, height = h * 0.95f))
+        }
+        if (!showing && model.whyIdeas.isNotEmpty()) WhyIdeas(model.whyIdeas, w, h) { model.askIdea(it) }
         if (model.listening) {
             val pulse by rememberInfiniteTransition(label = "ear").animateFloat(0.9f, 1.15f, infiniteRepeatable(tween(700), RepeatMode.Reverse), label = "s")
             Text("👂", fontSize = (26 * pulse).sp, modifier = Modifier.align(Alignment.TopCenter).offset(y = 24.dp))

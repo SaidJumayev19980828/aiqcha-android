@@ -12,7 +12,19 @@ import com.aiqcha.kid.audio.VoicePlayer
 import com.aiqcha.kid.net.BearLink
 import com.aiqcha.kid.net.Live
 import com.aiqcha.kid.net.Server
+import com.aiqcha.kid.why.Story
+import com.aiqcha.kid.why.StoryLibrary
+import com.aiqcha.kid.why.WhyEvent
+import com.aiqcha.kid.why.WhyStage
+import com.aiqcha.kid.why.WhyStep
+import com.aiqcha.kid.why.WhyStickers
+import com.aiqcha.kid.why.WhyStoryState
+import com.aiqcha.kid.why.WhyStream
+import com.aiqcha.kid.why.WhyTile
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -60,6 +72,7 @@ class AppModel : ViewModel() {
         voice = VoicePlayer(context)
         ear = Ear(context)
         Prefs.lang?.let { lang = it }
+        StoryLibrary.init(context)
         BearLink.wake()
         // раз в секунду: что велел родитель — пауза и сон, «только общение», язык ребёнка
         viewModelScope.launch {
@@ -104,7 +117,7 @@ class AppModel : ViewModel() {
         voice.stop()
         go(Screen.Room(Portal.CHAT))
         clip = Portal.CHAT.clip
-        startTalking()
+        startTalking(Portal.CHAT)
     }
 
     // MARK: голос
@@ -135,7 +148,7 @@ class AppModel : ViewModel() {
         go(Screen.Room(p))
         clip = p.clip
         viewModelScope.launch { sayAsset(p.voice) }
-        if (p == Portal.CHAT) startTalking()
+        if (p == Portal.CHAT || p == Portal.WHY) startTalking(p)
     }
 
     fun backToGlade() {
@@ -151,66 +164,292 @@ class AppModel : ViewModel() {
         Live.event("screen", s.toString())
     }
 
-    // MARK: разговор (комната «поболтать») — как talkLoop в iOS
+    // MARK: разговор (комната «поболтать» и «Почему?») — как talkLoop в iOS
 
-    private fun startTalking() {
+    /** Мультик «Почему?» на экране (сцена с наклейками), сказка с картинками и картинки-вопросы. */
+    var whyStage by mutableStateOf<WhyStage?>(null)
+        private set
+    var whyStory by mutableStateOf<WhyStoryState?>(null)
+        private set
+    var whyIdeas by mutableStateOf<List<WhyTile>>(emptyList())
+        private set
+    private var storyPicked: Int? = null
+    private var gestureJob: Job? = null
+
+    private fun startTalking(room: Portal = Portal.CHAT, first: String? = null) {
         talkJob?.cancel()
-        talkJob = viewModelScope.launch {
-            val history = mutableListOf<Pair<String, String>>()
-            val opener = Server.open(lang, null)
-                ?: if (lang == Lang.UZ) "Keling, gaplashamiz! Menga biror narsa ayt!" else "Давай поболтаем! Расскажи мне что-нибудь!"
-            delay(1200)
+        talkJob = viewModelScope.launch { talkLoop(room, first) }
+    }
+
+    /** Ребёнок нажал на картинку-вопрос: Мишка перестаёт слушать и рассказывает про неё. */
+    fun askIdea(tile: WhyTile) {
+        if (screen != Screen.Room(Portal.WHY)) return
+        talkJob?.cancel()
+        voice.stop(); listening = false
+        whyIdeas = emptyList()
+        startTalking(Portal.WHY, tile.q)
+    }
+
+    /** Ребёнок нажал на картинку в вопросе-проверке. */
+    fun storyPick(n: Int) {
+        if (whyStory?.quiz == true && whyStory?.picked == null) storyPicked = n
+    }
+
+    private suspend fun talkLoop(room: Portal, first: String?) {
+        val uz = lang == Lang.UZ
+        val why = room == Portal.WHY
+        var queued = first
+        if (queued == null) delay(1400)                // «Почему?» / «Bolalar xonasi!» договорено
+        val history = mutableListOf<Pair<String, String>>()
+        if (queued == null) {
+            val opener = if (why) {
+                if (uz) "Mendan xohlagan narsangni so‘ra! Nega osmon ko‘k? Nega mushuk xurillaydi?" else "Спроси меня о чём хочешь! Почему небо голубое? Почему кошка мурлычет?"
+            } else {
+                Server.open(lang, null) ?: if (uz) "Keling, gaplashamiz! Menga biror narsa ayt!" else "Давай поболтаем! Расскажи мне что-нибудь!"
+            }
+            if (why) whyIdeas = WhyTile.starters(lang)
             clip = "Talk_with_Hands_Open"
             say(opener)
-            history += "bear" to opener
-            var exchanges = 0
-            var quietSince = System.currentTimeMillis()
-            while (isActive && screen == Screen.Room(Portal.CHAT)) {
+            if (!why) history += "bear" to opener
+        }
+        val patience = if (why) 60_000L else 40_000L
+        var exchanges = 0
+        var misses = 0
+        var quietSince = System.currentTimeMillis()
+        while (coroutineContext.isActive && screen == Screen.Room(room)) {
+            var text: String
+            val q = queued
+            if (q != null) {
+                queued = null; text = q; clip = "Confused_Scratch"
+            } else {
+                if (System.currentTimeMillis() - quietSince > patience) {
+                    if (why || !BearLink.talkOnly) break
+                    // «только общение»: Мишка не уходит, а изредка зовёт поболтать
+                    quietSince = System.currentTimeMillis()
+                    clip = "Wave_One_Hand"
+                    say(if (uz) "Men shu yerdaman! Gaplashgim kelsa, ayt-chi!" else "Я тут! Захочешь поболтать — скажи!")
+                    continue
+                }
+                if (why && whyIdeas.isEmpty()) whyIdeas = WhyTile.starters(lang)
                 clip = "Listening_Gesture"
                 listening = true
                 val heard = ear.listen(wait = 25.0)
                 listening = false
-                if (!isActive) break
-                if (heard == null) {
-                    if (System.currentTimeMillis() - quietSince > 25_000) {
-                        if (!BearLink.talkOnly) break
-                        // «только общение»: Мишка не уходит, а изредка зовёт поболтать
-                        quietSince = System.currentTimeMillis()
-                        clip = "Wave_One_Hand"
-                        say(if (lang == Lang.UZ) "Men shu yerdaman! Gaplashgim kelsa, ayt-chi!" else "Я тут! Захочешь поболтать — скажи!")
-                    }
-                    continue
-                }
-                val text = Server.hear(heard.first, lang, heard.second)
-                Live.event(if (text.isEmpty()) "silence" else "stt", text.ifEmpty { "не разобрал слов" }, mapOf("room" to "chat"))
-                if (text.isEmpty()) {
-                    say(if (lang == Lang.UZ) "Voy, eshitmay qoldim! Yana bir marta ayt-chi." else "Ой, я не расслышал! Скажи ещё раз!")
-                    continue
+                if (!coroutineContext.isActive) break
+                heard ?: continue
+                clip = "Confused_Scratch"
+                text = Server.hear(heard.first, lang, heard.second)
+                Live.event(if (text.isEmpty()) "silence" else "stt", text.ifEmpty { "не разобрал слов" }, mapOf("room" to room.name.lowercase()))
+                quietSince = System.currentTimeMillis()
+            }
+            text = text.trim()
+            if (text.length < 2) {
+                misses++
+                if (misses == 1) say(if (uz) "Voy, eshitmay qoldim! Yana bir marta ayt-chi?" else "Ой, я не расслышал! Скажи ещё разочек?")
+                else if (misses >= 3) {
+                    misses = 0
+                    say(if (why) (if (uz) "Mendan so‘rab ko‘r: nega yomg‘ir yog‘adi?" else "Спроси меня: почему идёт дождь?")
+                        else (if (uz) "Sen qaysi hayvonni yaxshi ko‘rasan?" else "А какое животное ты любишь?"))
                 }
                 quietSince = System.currentTimeMillis()
-                clip = "Confused_Scratch"
-                val reply = Server.talk(text, lang, history)
-                val line = reply?.say ?: (if (lang == Lang.UZ) "Voy, qiziq! Yana ayt-chi!" else "Ой, как интересно! Расскажи ещё!")
-                history += "child" to text
-                history += "bear" to line
-                clip = gesture(reply?.bear)
-                say(line)
-                exchanges++
-                if (exchanges >= 10 && !BearLink.talkOnly) break
+                continue
             }
-            listening = false
-            viewModelScope.launch { Server.close(lang, history) }
-            if (screen == Screen.Room(Portal.CHAT) && !BearLink.talkOnly) {
-                say(if (lang == Lang.UZ) "Gaplashganimiz zo‘r bo‘ldi! Endi o‘ynaymiz!" else "Здорово поболтали! Пойдём играть!")
-                backToGlade()
+            misses = 0
+            Live.event("heard", text, mapOf("lang" to lang.code))
+            if (why) {
+                whyIdeas = emptyList()
+                // на частые вопросы есть готовая сказка с картинками; иначе — мультик с сервера
+                val book = StoryLibrary.match(text)
+                if (book != null) { tellStory(book); break }
+                when (explain(text)) {
+                    WhyResult.TOLD -> break
+                    WhyResult.TIRED -> {
+                        say(if (uz) "Bugun ko‘p gaplashdik, men biroz charchadim. Ertaga yana so‘ra!" else "Мы сегодня много говорили, я немножко устал. Спроси меня завтра!")
+                        break
+                    }
+                    WhyResult.FAILED -> {}
+                }
             }
+            val reply = Server.talk(text, lang, history)
+            val line = reply?.say ?: (if (uz) "Voy, adashib ketdim! Yana bir marta ayt." else "Ой, я запутался! Скажи ещё разок.")
+            history += "child" to text
+            history += "bear" to line
+            Live.event("reply", line, mapOf("mode" to (reply?.mode ?: "-")))
+            clip = gesture(reply?.bear)
+            say(line)
+            exchanges++
+            // «Почему небо голубое?» — Мишка сказал «сейчас покажу» и показывает картинками, потом разговор продолжается
+            if (!why && reply?.show == true && showPicture(text)) {
+                val more = if (uz) "Yana nimani bilmoqchisan?" else "А что ещё ты хочешь узнать?"
+                history += "bear" to more
+                clip = "Talk_with_Hands_Open"
+                say(more)
+                quietSince = System.currentTimeMillis()
+            }
+            if (why) break                                  // в «Почему?» один рассказ — и на полянку
+            if (exchanges >= 10 && !BearLink.talkOnly) break
+        }
+        listening = false
+        if (!why && history.any { it.first == "child" }) viewModelScope.launch { Server.close(lang, history) }
+        if (screen == Screen.Room(room) && !(room == Portal.CHAT && BearLink.talkOnly)) {
+            say(if (why) (if (uz) "Zo‘r savol edi! Endi boshqa joyga boramiz!" else "Отличный был вопрос! Пойдём дальше!")
+                else (if (uz) "Gaplashganimiz zo‘r bo‘ldi! Endi o‘ynaymiz!" else "Здорово поболтали! Пойдём играть!"))
+            backToGlade()
+        }
+    }
+
+    // MARK: «Покажу!» — картинками: готовая сказка (в приложении или на сервере), иначе Мишка рисует мультик
+
+    private suspend fun showPicture(question: String): Boolean {
+        Live.event("show", question)
+        StoryLibrary.match(question)?.let { tellStory(it, quiz = false); return coroutineContext.isActive }
+        Server.whyMatch(question, lang)?.let { tellStory(it, quiz = false); return coroutineContext.isActive }
+        return explain(question) == WhyResult.TOLD
+    }
+
+    /** Сказка с картинками: страницы листаются, пока Мишка рассказывает; в конце вопрос с двумя картинками. */
+    private suspend fun tellStory(book: Story, quiz: Boolean = true) = coroutineScope {
+        val uz = lang == Lang.UZ
+        val lang = lang
+        val texts = book.pages.map { it.text.of(uz) } + listOf(book.quiz.ask.of(uz), book.quiz.yes.of(uz), book.quiz.no.of(uz))
+        // голос всех страниц запрашиваем сразу, чтобы между страницами не было пауз
+        val voices = texts.map { t -> async { Server.voice(t, lang) } }
+        try {
+            for (n in book.pages.indices) {
+                whyStory = WhyStoryState(book, n)
+                storyLine(texts[n], voices[n], if (n % 2 == 0) "Talk_with_Right_Hand_Open" else "Talk_with_Hands_Open")
+                delay(600)
+            }
+            if (quiz) {
+                val count = book.pages.size
+                storyPicked = null
+                whyStory = whyStory?.copy(quiz = true)
+                storyLine(texts[count], voices[count], "Confused_Scratch")
+                clip = "Listening_Gesture"
+                var waited = 0L
+                while (storyPicked == null && waited < 25_000) { delay(120); waited += 120 }
+                storyPicked?.let { pick ->
+                    whyStory = whyStory?.copy(picked = pick)
+                    if (pick == book.quiz.right) storyLine(texts[count + 1], voices[count + 1], "Cheer_with_Both_Hands")
+                    else storyLine(texts[count + 2], voices[count + 2], "Talk_with_Hands_Open")
+                    delay(700)
+                }
+            }
+        } finally {
+            voices.forEach { it.cancel() }
+            whyStory = null
+            storyPicked = null
+            clip = "Idle_9"
+        }
+    }
+
+    private suspend fun storyLine(text: String, voiceJob: kotlinx.coroutines.Deferred<ByteArray?>, clip: String) {
+        Live.event("say", text)
+        this.clip = clip
+        val data = voiceJob.await()
+        if (data != null) voice.play(data) else delay(1200L + text.length * 50L)
+    }
+
+    private enum class WhyResult { TOLD, TIRED, FAILED }
+
+    /** Один вопрос: открывает поток сцены и играет её шаг за шагом (голос каждого шага запрашивается сразу). */
+    private suspend fun explain(question: String): WhyResult = coroutineScope {
+        val lang = lang
+        var head: WhyEvent.Head? = null
+        val steps = mutableListOf<WhyStep>()
+        val voices = mutableListOf<kotlinx.coroutines.Deferred<ByteArray?>>()
+        var done = false
+        var error: String? = null
+        var ended = false
+        val reader = launch {
+            WhyStream.events(question, lang.code).collect { e ->
+                when (e) {
+                    is WhyEvent.Head -> if (head == null) { head = e; e.actors.take(8).forEach { WhyStickers.load(it.sticker) } }
+                    is WhyEvent.Step -> if (steps.size < 9) {
+                        WhyStage.preload(e.step.actions)
+                        val text = (e.step.say ?: "").take(280)
+                        // не больше двух запросов голоса сразу
+                        val before = if (voices.size >= 2) voices[voices.size - 2] else null
+                        voices += async { before?.await(); if (text.isEmpty()) null else Server.voice(text, lang) }
+                        steps += e.step
+                    }
+                    is WhyEvent.End -> ended = true
+                    is WhyEvent.Failure -> if (error == null) error = e.reason
+                }
+            }
+            done = true
+        }
+        var stage: WhyStage? = null
+        var index = 0
+        var waited = 0L
+        try {
+            while (true) {
+                val h = head
+                if (stage == null && h != null) { stage = WhyStage(h.bg, h.actors); whyStage = stage }
+                if (index < steps.size && index < voices.size) {
+                    val current = stage ?: WhyStage("day", emptyList()).also { stage = it; whyStage = it }
+                    val last = (done || ended) && index == steps.size - 1
+                    playStep(steps[index], index, last, voices[index], current)
+                    index++
+                    waited = 0
+                    continue
+                }
+                if (done || error != null || index >= 9) break
+                delay(60)
+                waited += 60
+                if (waited > (if (index == 0) 25_000 else 60_000)) break
+            }
+        } finally {
+            reader.cancel()
+            voices.forEach { it.cancel() }
+            gestureJob?.cancel(); gestureJob = null
+        }
+        if (index == 0) {
+            whyStage = null
+            return@coroutineScope if (error == "demo_limit") WhyResult.TIRED else WhyResult.FAILED
+        }
+        clip = "Idle_9"
+        whyStage = null
+        delay(400)
+        WhyResult.TOLD
+    }
+
+    private suspend fun playStep(step: WhyStep, index: Int, last: Boolean, voiceJob: kotlinx.coroutines.Deferred<ByteArray?>, stage: WhyStage) {
+        val text = (step.say ?: "").take(280)
+        whyGesture(step.bear ?: WhyGesture.fallback(index, last))
+        Live.event("say", text)
+        val started = System.currentTimeMillis()
+        val acting = stage.run(step.actions)
+        val data = voiceJob.await()
+        val spoke = System.currentTimeMillis()
+        if (data != null) voice.play(data)
+        if (System.currentTimeMillis() - spoke < 400) delay(if (text.isEmpty()) 800L else 1200L + text.length * 50L)
+        val left = (acting * 1000).toLong() - (System.currentTimeMillis() - started)
+        if (left > 0) delay(left)
+        delay(300)
+    }
+
+    private fun whyGesture(name: String) {
+        gestureJob?.cancel(); gestureJob = null
+        val key = WhyGesture.key(name)
+        val wanted = WhyGesture.clips[key] ?: WhyGesture.TALK
+        clip = wanted
+        val length = WhyGesture.once[key] ?: return
+        gestureJob = viewModelScope.launch {
+            delay((length * 1000).toLong())
+            if (clip == wanted) clip = WhyGesture.TALK
         }
     }
 
     private fun stopTalking() {
         talkJob?.cancel(); talkJob = null
+        gestureJob?.cancel(); gestureJob = null
         listening = false
+        whyIdeas = emptyList()
+        whyStory = null; storyPicked = null
+        whyStage = null
     }
+
 
     private fun gesture(bear: String?): String = when (bear) {
         "wow", "joy", "cheer" -> "Cheer_with_Both_Hands"
@@ -229,4 +468,20 @@ class AppModel : ViewModel() {
         if (::voice.isInitialized) voice.stop()
         Log.i("AiQcha", "model cleared")
     }
+}
+
+/** Жесты из сцены → клипы bear.glb (как CL и ALIAS в bear.ts на сайте). */
+object WhyGesture {
+    const val TALK = "Talk_with_Hands_Open"
+    val clips = mapOf(
+        "talk" to "Talk_with_Hands_Open", "point" to "Talk_with_Right_Hand_Open", "nod" to "Agree_Gesture",
+        "think" to "Confused_Scratch", "wow" to "Jazz_Hands", "shrug" to "Shrug", "cheer" to "Cheer_with_Both_Hands",
+        "dance" to "Joyful_Dance_with_Hand_Sway", "jazz" to "Jazz_Hands", "listen" to "Listening_Gesture",
+        "wave" to "Wave_One_Hand", "joy" to "Hop_with_Arms_Raised", "idle" to "Idle_9", "sway" to "Happy_Sway_Standing",
+    )
+    val once = mapOf("joy" to 2.0, "wave" to 3.75, "shrug" to 1.65, "wow" to 2.4, "jazz" to 2.4, "cheer" to 2.55)
+    private val alias = mapOf("open" to "talk", "happy" to "joy", "heart" to "cheer", "rest" to "idle")
+    private val order = listOf("talk", "point", "nod", "wow", "talk", "point", "cheer", "talk")
+    fun key(name: String): String { val lower = name.lowercase(); return alias[lower] ?: lower }
+    fun fallback(index: Int, last: Boolean) = if (last) "joy" else if (index == 0) "talk" else order[index % order.size]
 }
