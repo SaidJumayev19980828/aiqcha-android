@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import io.github.sceneview.Scene
 import io.github.sceneview.math.Position
 import io.github.sceneview.math.Rotation
+import io.github.sceneview.math.Scale
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import io.github.sceneview.node.ModelNode
@@ -33,6 +34,10 @@ fun Bear3D(clip: String, modifier: Modifier = Modifier, facing: Float = 0f) {
     }
     Bear3DScene(clip, modifier, facing)
 }
+
+/** Рост Мишки в сцене (камера в 3.2 от него) и рост модели на костях в позе привязки (замерено по bear.glb). */
+private const val BEAR_HEIGHT = 1.9f
+private const val SKINNED_HEIGHT = 0.9f
 
 private val isEmulator: Boolean = android.os.Build.FINGERPRINT.let { f ->
     f.startsWith("generic") || f.contains("emu64") || f.contains("sdk_gphone") ||
@@ -54,12 +59,18 @@ private fun Bear3DScene(clip: String, modifier: Modifier, facing: Float) {
     val loader = rememberModelLoader(engine)
     val camera = rememberCameraNode(engine) { position = Position(z = 3.2f, y = 0.0f) }
     val bear = remember(loader) {
+        // scaleToUnits меряет модель без скелета: у bear.glb сетка в 45 раз меньше, чем Мишка на костях
+        // (Armature ×0.01, кости в сантиметрах), и Мишка выходил в 45 раз больше — камера оказывалась внутри него.
+        // Поэтому размер и место задаём сами по замеру Мишки на костях: рост 0.9, ступни на 0.
         ModelNode(
             modelInstance = loader.createModelInstance("bear.glb"),
             autoAnimate = false,
-            scaleToUnits = 1.9f,
-            centerOrigin = Position(y = 0f)
-        )
+            scaleToUnits = null,
+            centerOrigin = null
+        ).apply {
+            scale = Scale(BEAR_HEIGHT / SKINNED_HEIGHT)
+            position = Position(y = -BEAR_HEIGHT / 2)
+        }
     }
     val nodes = rememberNodes { add(bear) }
     val face = remember { FaceFrame() }
