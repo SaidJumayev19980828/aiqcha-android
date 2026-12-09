@@ -19,6 +19,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Prefs.init(applicationContext)
+        com.aiqcha.kid.net.Crashes.install(applicationContext)
         enableEdgeToEdge()
         // во весь экран: ребёнку не нужны полосы системы
         WindowInsetsControllerCompat(window, window.decorView).apply {
