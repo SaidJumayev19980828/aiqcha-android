@@ -46,6 +46,8 @@ sealed interface Screen {
     data class Room(val portal: Portal) : Screen
     /** Мишка отдыхает: пауза от родителя или время сна. */
     data object Rest : Screen
+    /** Демо на сегодня закончилось: «Мёд закончился» (см. ui/Honey.kt). */
+    data object Honey : Screen
     /** Программа (подписка): Мишка ждёт следующего занятия, порталов нет. */
     data object Wait : Screen
     /** Идёт занятие по плану. */
@@ -119,9 +121,56 @@ class AppModel : ViewModel() {
         if (screen != Screen.Wait) BearLink.pendingStartNow()?.let { BearLink.startNowHandled(it) }
         if (planAccess) {
             // подписка есть: демо заканчивается; из комнаты ребёнка не выдёргиваем — ждём, пока он выйдет на полянку
-            if (screen == Screen.Glade || (screen == Screen.Language && Prefs.lang != null)) enterProgram()
+            if (screen == Screen.Glade || screen == Screen.Honey || (screen == Screen.Language && Prefs.lang != null)) {
+                honeyAskParents = false
+                enterProgram()
+            }
         } else if (screen == Screen.Wait) {
             go(Screen.Language)                 // подписки больше нет или устройство отвязали: снова демо
+        } else {
+            followHoney()
+        }
+    }
+
+    // MARK: горшочек мёда — 20 минут демо в сутки (как followHoney в iOS)
+
+    /** Взрослый нажал «Оформить подписку» на привязанном устройстве: подсказка про приложение родителей. */
+    var honeyAskParents by mutableStateOf(false)
+    private var honeyEmptySince = 0L
+    private var lastHoneyTick = 0L
+
+    private fun followHoney() {
+        val now = System.currentTimeMillis()
+        val step = if (lastHoneyTick == 0L) 1L else ((now - lastHoneyTick) / 1000).coerceIn(0, 5)
+        lastHoneyTick = now
+        when (screen) {
+            Screen.Glade, is Screen.Room -> {
+                com.aiqcha.kid.ui.DemoHoney.spend(step)
+                if (!com.aiqcha.kid.ui.DemoHoney.empty) { honeyEmptySince = 0; return }
+                if (screen is Screen.Room) {
+                    if (honeyEmptySince == 0L) honeyEmptySince = now
+                    if (now - honeyEmptySince < com.aiqcha.kid.ui.DemoHoney.GRACE_MS) return
+                }
+                enterHoney()
+            }
+            Screen.Honey -> if (!com.aiqcha.kid.ui.DemoHoney.empty) {
+                honeyAskParents = false
+                stopTalking()
+                go(if (Prefs.lang == null) Screen.Language else Screen.Glade)
+            }
+            else -> {}
+        }
+    }
+
+    private fun enterHoney() {
+        honeyEmptySince = 0
+        stopTalking(); voice.stop()
+        clip = "Idle_9"
+        Live.event("state", "демо на сегодня закончилось (мёд)")
+        go(Screen.Honey)
+        talkJob = viewModelScope.launch {
+            delay(800)
+            if (screen == Screen.Honey) say(com.aiqcha.kid.ui.DemoHoney.bearLine(lang))
         }
     }
 

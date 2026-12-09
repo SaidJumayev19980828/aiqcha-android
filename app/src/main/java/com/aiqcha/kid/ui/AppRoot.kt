@@ -31,9 +31,14 @@ fun AppRoot(model: AppModel) {
                 Screen.Glade -> GladeScreen(model)
                 is Screen.Room -> RoomScreen(model, s.portal)
                 Screen.Rest -> RestScreen()
+                Screen.Honey -> HoneyScreen(model)
                 Screen.Wait -> com.aiqcha.kid.plan.WaitScreen(model)
                 is Screen.Plan -> com.aiqcha.kid.plan.PlanScreen(model, s.session)
             }
+        }
+        // в демо в углу полянки — горшочек мёда: сколько игры на сегодня осталось
+        if (model.screen == Screen.Glade && !model.planAccess && !com.aiqcha.kid.net.BearLink.talkOnly) {
+            HoneyGauge(Modifier.align(Alignment.TopStart).padding(top = 10.dp, start = 12.dp))
         }
         // уголок для взрослого: подключить Мишку к приложению родителей (держать секунду или три нажатия)
         if (!model.parentsOpen) {

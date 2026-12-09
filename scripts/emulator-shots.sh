@@ -100,6 +100,12 @@ sleep 14; shot 30_plan_story_digit
 sleep 14; shot 31_plan_check
 sleep 30; shot 32_plan_calm
 
+# demo limit: empty the honey pot and relaunch
+adb shell am force-stop com.aiqcha.bear
+sleep 2
+adb shell am start -n com.aiqcha.bear/com.aiqcha.kid.MainActivity --ez honeyempty true
+sleep 12; shot 33_honey
+
 adb logcat -d -b crash > shots/crash.txt
 adb logcat -d | grep -E " (E|W) .*(aiqcha|AndroidRuntime)|com\.aiqcha" | grep -v AppsFilter | tail -300 > shots/app_log.txt
 exit 0

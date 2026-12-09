@@ -40,6 +40,7 @@ class MainActivity : ComponentActivity() {
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 1)
         }
         if (BuildConfig.DEBUG) com.aiqcha.kid.net.Server.useServer(intent.getStringExtra("server"))
+        if (BuildConfig.DEBUG && intent.getBooleanExtra("honeyempty", false)) com.aiqcha.kid.ui.DemoHoney.drain()
         model.attach(applicationContext)
         if (intent.getBooleanExtra("plandemo", false)) model.planDemo()
         setContent { AppRoot(model) }
