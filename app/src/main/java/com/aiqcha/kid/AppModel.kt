@@ -368,6 +368,7 @@ class AppModel : ViewModel() {
         viewModelScope.launch {
             sayAsset("hello")
             if (planAccess) { enterProgram(); return@launch }
+            if (com.aiqcha.kid.ui.DemoHoney.empty) { enterHoney(); return@launch }   // мёд на сегодня уже съеден
             go(Screen.Glade)
             sayAsset("where")
         }
