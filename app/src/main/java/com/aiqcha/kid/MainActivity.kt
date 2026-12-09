@@ -39,6 +39,7 @@ class MainActivity : ComponentActivity() {
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 1)
         }
+        if (BuildConfig.DEBUG) com.aiqcha.kid.net.Server.useServer(intent.getStringExtra("server"))
         model.attach(applicationContext)
         if (intent.getBooleanExtra("plandemo", false)) model.planDemo()
         setContent { AppRoot(model) }

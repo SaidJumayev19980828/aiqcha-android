@@ -22,7 +22,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
-    buildFeatures { compose = true }
+    buildFeatures { compose = true; buildConfig = true }
     // картинки, видео и голоса лежат в assets как есть (имена как в iOS)
     androidResources { noCompress += listOf("glb", "mp4", "mp3") }
 }

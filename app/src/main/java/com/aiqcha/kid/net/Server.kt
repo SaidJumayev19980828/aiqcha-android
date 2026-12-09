@@ -15,7 +15,12 @@ data class TalkReply(val mode: String?, val say: String?, val face: String?, val
  * Ключ приложения тот же: X-Aiqcha-Key.
  */
 object Server {
-    const val HOME = "https://aiqcha-backend-production.up.railway.app"
+    const val PROD = "https://aiqcha-backend-production.up.railway.app"
+    /** Адрес сервера. В отладочной сборке его можно подменить (--es server http://10.0.2.2:8080) для сквозных тестов. */
+    @Volatile var HOME = PROD
+        private set
+
+    fun useServer(url: String?) { HOME = url?.trim()?.trimEnd('/')?.takeIf { it.startsWith("http") } ?: PROD }
     private const val SITE = "https://app.aiqcha.com/api/bear"
     private val key = mapOf("X-Aiqcha-Key" to "dev-app-key")
     private var skipTalkUntil = 0L
