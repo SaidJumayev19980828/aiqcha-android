@@ -76,6 +76,7 @@ class AppModel : ViewModel() {
     fun attach(context: Context) {
         if (::voice.isInitialized) return
         app = context.applicationContext
+        com.aiqcha.kid.ui.DemoHoney.init(app)
         voice = VoicePlayer(context)
         ear = Ear(context)
         Prefs.lang?.let { lang = it }
@@ -139,12 +140,24 @@ class AppModel : ViewModel() {
     private var honeyEmptySince = 0L
     private var lastHoneyTick = 0L
 
+    private var honeySynced = 0L
+    private var honeySyncing = false
+
+    /** Раз в 10 секунд игры (и раз в 30 секунд на экране мёда) — сверка с сервером: время считает он. */
+    private fun syncHoney(playing: Boolean) {
+        val now = System.currentTimeMillis()
+        if (honeySyncing || now - honeySynced < (if (playing) 10_000 else 30_000)) return
+        honeySyncing = true; honeySynced = now
+        viewModelScope.launch { com.aiqcha.kid.ui.DemoHoney.sync(playing); honeySyncing = false }
+    }
+
     private fun followHoney() {
         val now = System.currentTimeMillis()
         val step = if (lastHoneyTick == 0L) 1L else ((now - lastHoneyTick) / 1000).coerceIn(0, 5)
         lastHoneyTick = now
         when (screen) {
             Screen.Glade, is Screen.Room -> {
+                syncHoney(true)
                 com.aiqcha.kid.ui.DemoHoney.spend(step)
                 if (!com.aiqcha.kid.ui.DemoHoney.empty) { honeyEmptySince = 0; return }
                 if (screen is Screen.Room) {
@@ -153,7 +166,7 @@ class AppModel : ViewModel() {
                 }
                 enterHoney()
             }
-            Screen.Honey -> if (!com.aiqcha.kid.ui.DemoHoney.empty) {
+            Screen.Honey -> if (com.aiqcha.kid.ui.DemoHoney.empty) syncHoney(false) else {
                 honeyAskParents = false
                 stopTalking()
                 go(if (Prefs.lang == null) Screen.Language else Screen.Glade)
@@ -368,6 +381,7 @@ class AppModel : ViewModel() {
         viewModelScope.launch {
             sayAsset("hello")
             if (planAccess) { enterProgram(); return@launch }
+            com.aiqcha.kid.ui.DemoHoney.sync(false)          // после переустановки на устройстве горшочек «полный»: спросим сервер
             if (com.aiqcha.kid.ui.DemoHoney.empty) { enterHoney(); return@launch }   // мёд на сегодня уже съеден
             go(Screen.Glade)
             sayAsset("where")

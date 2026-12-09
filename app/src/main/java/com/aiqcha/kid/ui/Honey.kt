@@ -56,7 +56,37 @@ import kotlin.math.sin
 // и в комнатах, Мишка понемногу ест мёд, горшочек в углу полянки пустеет. Мёд кончился — экран «Мёд закончился»:
 // Мишка с пустым горшочком, а для взрослого карточка — оформить подписку или вернуться через сутки.
 
+// Учёт ведёт сервер (POST /api/v1/demo/tick): раз в 10 секунд игры устройство говорит «ребёнок играет», время между
+// сообщениями считает сам сервер. Номер устройства — ANDROID_ID: он не меняется при переустановке приложения.
+// Без связи горшочек считается на устройстве, с первым ответом сервера снова берётся его счёт.
 object DemoHoney {
+    private var deviceId: String = ""
+
+    fun init(context: android.content.Context) {
+        deviceId = runCatching {
+            android.provider.Settings.Secure.getString(context.contentResolver, android.provider.Settings.Secure.ANDROID_ID)
+        }.getOrNull().orEmpty().ifEmpty { Prefs.get("deviceId") ?: java.util.UUID.randomUUID().toString().also { Prefs.put("deviceId", it) } }
+    }
+
+    /** Ответ сервера — главный: остаток и когда новый горшочек. */
+    private fun adopt(leftSeconds: Long, refillInSeconds: Long) {
+        used = (DAILY_SECONDS - leftSeconds).coerceIn(0, DAILY_SECONDS)
+        if (refillInSeconds > 0) started = System.currentTimeMillis() + refillInSeconds * 1000 - REFILL_MS
+        else if (used == 0L) started = null
+    }
+
+    /** «Сердцебиение» на сервер; false — нет связи (горшочек считается на устройстве). */
+    suspend fun sync(playing: Boolean): Boolean {
+        if (deviceId.isEmpty() || drained) return false
+        val body = org.json.JSONObject().put("deviceId", deviceId).put("platform", "ANDROID").put("playing", playing)
+        val r = com.aiqcha.kid.net.Http.post("${com.aiqcha.kid.net.Server.HOME}/api/v1/demo/tick", body, mapOf("X-Aiqcha-Key" to "dev-app-key"), 6_000)
+            ?: return false
+        if (r.first != 200) return false
+        val j = runCatching { org.json.JSONObject(r.second) }.getOrNull() ?: return false
+        adopt(j.optLong("leftSeconds", DAILY_SECONDS), j.optLong("refillInSeconds", 0))
+        return true
+    }
+
     const val DAILY_SECONDS = 20 * 60L
     const val REFILL_MS = 24 * 3600_000L
     const val GRACE_MS = 90_000L
@@ -80,7 +110,8 @@ object DemoHoney {
     }
 
     /** Для проверки в облачной сборке: горшочек сразу пустой. */
-    fun drain() { started = System.currentTimeMillis() - 20 * 60_000L; used = DAILY_SECONDS }
+    private var drained = false
+    fun drain() { drained = true; started = System.currentTimeMillis() - 20 * 60_000L; used = DAILY_SECONDS }
 
     /** 1 — полный, 0 — пусто. */
     val level: Float get() { renew(); return (1f - used.toFloat() / DAILY_SECONDS).coerceIn(0f, 1f) }
